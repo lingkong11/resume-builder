@@ -1,0 +1,69 @@
+# ====================
+# 通用
+# ====================
+*.log
+logs/
+*.iml
+*.iws
+*.ipr
+.DS_Store
+Thumbs.db
+
+# ====================
+# Backend (Spring Boot)
+# ====================
+backend/target/
+backend/logs/
+backend/*.log
+backend/.idea/
+backend/*.iml
+backend/*.iws
+backend/*.ipr
+backend/.mvn/
+backend/mvnw
+backend/mvnw.cmd
+backend/.mvn/wrapper/maven-wrapper.jar
+
+# ====================
+# Frontend (Vue/Node)
+# ====================
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/.vite/
+frontend/.nuxt/
+frontend/.output/
+frontend/.cache/
+frontend/.eslintcache
+frontend/coverage/
+frontend/*.local
+frontend/pnpm-lock.yaml
+frontend/yarn.lock
+frontend/package-lock.json
+
+# ====================
+# Docker
+# ====================
+docker-compose.override.yml
+
+# ====================
+# 环境配置（敏感）
+# ====================
+.env
+.env.local
+.env.*.local
+*.env
+application-local.yml
+application-local.properties
+
+# ====================
+# IDE
+# ====================
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+*.swp
+*.swo
+*~
