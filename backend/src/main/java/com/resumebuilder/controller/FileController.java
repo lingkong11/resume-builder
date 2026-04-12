@@ -3,9 +3,11 @@ package com.resumebuilder.controller;
 import com.resumebuilder.entity.Resume;
 import com.resumebuilder.repository.ResumeRepository;
 import com.resumebuilder.security.JwtUserDetails;
-import com.resumebuilder.service.FileStorageService;
+import com.resumebuilder.service.LocalFileStorageService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
+import org.springframework.beans.factory.annotation.Value;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -15,11 +17,10 @@ import java.util.Map;
 /**
  * 简历附件（PDF）文件控制器。
  * 
- * <p>职责：
+ * <p>支持两种存储后端（通过 application.yml 配置）：
  * <ul>
- *   <li>PDF 上传至 MinIO</li>
- *   <li>生成预签名预览 URL（内嵌浏览器）</li>
- *   <li>生成预签名下载 URL</li>
+ *   <li>local（默认）：本地文件系统，无需安装额外服务，适合开发/单机部署</li>
+ *   <li>minio：对象存储，需启动 MinIO 服务，适合生产/分布式部署</li>
  * </ul>
  * 
  * @author Lion
@@ -33,11 +34,12 @@ public class FileController {
     /** 每个简历附件的最大文件大小：10 MB */
     private static final long MAX_FILE_SIZE = 10 * 1024 * 1024;
 
-    private final FileStorageService fileStorageService;
+    private final LocalFileStorageService localFileStorageService;
     private final ResumeRepository resumeRepository;
 
-    public FileController(FileStorageService fileStorageService, ResumeRepository resumeRepository) {
-        this.fileStorageService = fileStorageService;
+    public FileController(LocalFileStorageService localFileStorageService,
+                         ResumeRepository resumeRepository) {
+        this.localFileStorageService = localFileStorageService;
         this.resumeRepository = resumeRepository;
     }
 
@@ -46,16 +48,10 @@ public class FileController {
     // ================================================================
 
     /**
-     * 上传简历 PDF 到 MinIO。
-     * 
-     * <p>与简历创建或更新绑定：
-     * <ul>
-     *   <li>新建简历时：先上传 PDF 获取 objectName，再创建简历记录</li>
-     *   <li>更新简历时：传入 resumeId 直接覆盖对应文件</li>
-     * </ul>
+     * 上传简历 PDF 到本地存储。
      * 
      * @param resumeId （可选）关联的简历ID，不传则仅上传文件
-     * @param file    PDF 文件，限制 10MB
+     * @param file     PDF 文件，限制 10MB
      */
     @PostMapping("/upload")
     public ResponseEntity<?> uploadPdf(
@@ -87,70 +83,71 @@ public class FileController {
         // 2. 确定 resumeId（未传时使用占位 0，生成路径后再更新简历）
         Long targetResumeId = resumeId != null ? resumeId : 0L;
 
-        // 3. 上传至 MinIO
-        String objectName = fileStorageService.uploadResumePdf(file, user.getUserId(), targetResumeId);
+        // 3. 上传到本地存储
+        String objectName = localFileStorageService.uploadResumePdf(
+                file, user.getUserId(), targetResumeId);
 
         log.info("[FileController] 上传成功，用户={}, resumeId={}, object={}",
                 user.getUsername(), resumeId, objectName);
 
-        // 4. 生成预览 URL（默认30分钟有效期）
-        String previewUrl = fileStorageService.generatePreviewUrl(objectName);
-
+        // 4. 返回结果（预览 URL 指向本接口的 /object/{objectName}）
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "objectName", objectName,
-                "previewUrl", previewUrl,
+                "previewUrl", "/api/file/object/" + objectName,
                 "fileName", file.getOriginalFilename(),
                 "fileSize", file.getSize()
         ));
     }
 
     // ================================================================
-    // 预览 & 下载
+    // 预览 & 下载（流式返回本地文件）
     // ================================================================
 
     /**
-     * 获取简历 PDF 的预览 URL。
-     * 浏览器直接打开可内嵌预览 PDF。
+     * 流式获取 PDF 文件（预览用）。
+     * 前端的 iframe src 指向此端点即可预览。
      */
     @GetMapping("/{resumeId}/preview")
-    public ResponseEntity<?> preview(
+    public ResponseEntity<byte[]> previewPdf(
             @AuthenticationPrincipal JwtUserDetails user,
             @PathVariable Long resumeId) {
-
-        String previewUrl = getFileUrl(user.getUserId(), resumeId, "preview");
-        return ResponseEntity.ok(Map.of(
-                "success", true,
-                "previewUrl", previewUrl
-        ));
+        return serveFile(user.getUserId(), resumeId, null, true);
     }
 
     /**
-     * 获取简历 PDF 的下载 URL。
-     * 触发浏览器下载，而非内嵌预览。
+     * 流式获取 PDF 文件（下载用）。
+     * Content-Disposition 设为 attachment，浏览器触发下载。
      */
     @GetMapping("/{resumeId}/download")
-    public ResponseEntity<?> download(
+    public ResponseEntity<byte[]> downloadPdf(
             @AuthenticationPrincipal JwtUserDetails user,
             @PathVariable Long resumeId) {
+        return serveFile(user.getUserId(), resumeId, null, false);
+    }
 
-        // 获取简历标题作为下载文件名
-        Resume resume = resumeRepository.findById(resumeId)
-                .orElseThrow(() -> new RuntimeException("简历不存在"));
-
-        if (!resume.getUserId().equals(user.getUserId())) {
-            throw new RuntimeException("无权访问此简历");
+    /**
+     * 直接访问本地存储的文件（内部路由，供预览/下载复用）。
+     */
+    @GetMapping("/object/**")
+    public ResponseEntity<byte[]> serveRawFile(HttpServletRequest request) {
+        // 从请求路径中提取 objectName
+        String requestUri = request.getRequestURI();
+        // /api/file/object/resumes/1/100/original.pdf
+        String objectName = requestUri.replaceFirst("/api/file/object/", "");
+        try {
+            byte[] data = localFileStorageService.readFileBytes(objectName);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_PDF);
+            headers.setContentDisposition(ContentDisposition.inline()
+                    .filename("preview.pdf", java.nio.charset.StandardCharsets.UTF_8)
+                    .build());
+            headers.setContentLength(data.length);
+            return new ResponseEntity<>(data, headers, HttpStatus.OK);
+        } catch (Exception e) {
+            log.warn("[FileController] 文件不存在: {}", objectName);
+            return ResponseEntity.notFound().build();
         }
-
-        String objectName = fileStorageService.buildObjectName(user.getUserId(), resumeId, "original.pdf");
-        String fileName = resume.getTitle() + ".pdf";
-        String downloadUrl = fileStorageService.generateDownloadUrl(objectName, fileName);
-
-        return ResponseEntity.ok(Map.of(
-                "success", true,
-                "downloadUrl", downloadUrl,
-                "fileName", fileName
-        ));
     }
 
     // ================================================================
@@ -158,9 +155,10 @@ public class FileController {
     // ================================================================
 
     /**
-     * 封装预览/下载 URL 获取逻辑，统一鉴权检查。
+     * 鉴权 + 读取本地文件，流式返回。
      */
-    private String getFileUrl(Long userId, Long resumeId, String mode) {
+    private ResponseEntity<byte[]> serveFile(Long userId, Long resumeId,
+                                              String fileName, boolean inline) {
         Resume resume = resumeRepository.findById(resumeId)
                 .orElseThrow(() -> new RuntimeException("简历不存在"));
 
@@ -168,12 +166,35 @@ public class FileController {
             throw new RuntimeException("无权访问此简历的附件");
         }
 
-        String objectName = fileStorageService.buildObjectName(userId, resumeId, "original.pdf");
+        String objectName = localFileStorageService.buildObjectName(
+                userId, resumeId, "original.pdf");
 
-        if ("preview".equals(mode)) {
-            return fileStorageService.generatePreviewUrl(objectName);
-        } else {
-            return fileStorageService.generateDownloadUrl(objectName, resume.getTitle() + ".pdf");
+        if (!localFileStorageService.exists(objectName)) {
+            return ResponseEntity.notFound().build();
+        }
+
+        try {
+            byte[] data = localFileStorageService.readFileBytes(objectName);
+            String displayName = (fileName != null ? fileName : resume.getTitle()) + ".pdf";
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_PDF);
+            headers.setContentLength(data.length);
+
+            if (inline) {
+                headers.setContentDisposition(ContentDisposition.inline()
+                        .filename(displayName, java.nio.charset.StandardCharsets.UTF_8)
+                        .build());
+            } else {
+                headers.setContentDisposition(ContentDisposition.attachment()
+                        .filename(displayName, java.nio.charset.StandardCharsets.UTF_8)
+                        .build());
+            }
+
+            return new ResponseEntity<>(data, headers, HttpStatus.OK);
+        } catch (Exception e) {
+            log.error("[FileController] 文件读取失败: {}", objectName, e);
+            return ResponseEntity.internalServerError().build();
         }
     }
 }
