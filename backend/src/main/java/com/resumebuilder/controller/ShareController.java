@@ -50,6 +50,7 @@ public class ShareController {
                 .dataJson(resume.getDataJson())
                 .templateName(resume.getTemplateName())
                 .themeColor(resume.getThemeColor())
+                .originalFileUrl(resume.getOriginalFileUrl())
                 .createdAt(resume.getCreatedAt())
                 .updatedAt(resume.getUpdatedAt())
                 .build());

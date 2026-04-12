@@ -1,14 +1,23 @@
+/**
+ * 路由配置
+ * 作者：Lion
+ * 版本：V2.0
+ */
 import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
+  // 首页（所有人可见）
   {
     path: '/',
-    redirect: '/dashboard'
+    name: 'Home',
+    component: () => import('../views/Home.vue'),
+    meta: { guest: true }
   },
   {
     path: '/login',
     name: 'Login',
-    component: () => import('../views/Login.vue')
+    component: () => import('../views/Login.vue'),
+    meta: { guest: true }
   },
   {
     path: '/dashboard',
@@ -23,9 +32,16 @@ const routes = [
     meta: { requiresAuth: true }
   },
   {
+    // 分享页无需登录
     path: '/share/:token',
-    name: 'Share',
-    component: () => import('../views/ShareView.vue')
+    name: 'ShareView',
+    component: () => import('../views/ShareView.vue'),
+    meta: { guest: true }
+  },
+  {
+    // 未匹配路由 → 首页
+    path: '/:pathMatch(.*)*',
+    redirect: '/'
   }
 ]
 
@@ -34,11 +50,13 @@ const router = createRouter({
   routes
 })
 
+// 路由守卫
 router.beforeEach((to, from, next) => {
   const token = localStorage.getItem('token')
   if (to.meta.requiresAuth && !token) {
     next('/login')
-  } else if (to.path === '/login' && token) {
+  } else if (to.meta.guest && token && to.name === 'Home') {
+    // 已登录用户访问首页 → 跳转 Dashboard
     next('/dashboard')
   } else {
     next()

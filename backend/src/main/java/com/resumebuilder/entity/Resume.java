@@ -33,6 +33,14 @@ public class Resume {
     @Builder.Default
     private String themeColor = "blue";
 
+    /**
+     * MinIO 中的原始PDF文件对象路径。
+     * 格式：resumes/{userId}/{resumeId}/original.pdf
+     * 上传简历附件后填充，未上传则为空。
+     */
+    @Column(name = "original_file_url", length = 500)
+    private String originalFileUrl;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

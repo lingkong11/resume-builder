@@ -23,4 +23,37 @@ resume:
   share:
     base-url: http://localhost:3000/share/
 
+# ============================================================
+# MinIO 对象存储配置（V2.0 新增）
+# ============================================================
+minio:
+  endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+  access-key: ${MINIO_ACCESS_KEY:minioadmin}
+  secret-key: ${MINIO_SECRET_KEY:minioadmin}
+  bucket-name: ${MINIO_BUCKET:resumes}
+  # 公网访问基础URL（分享链接用，替换内网endpoint）
+  public-base-url: ${MINIO_PUBLIC_URL:}
 
+# ============================================================
+# LLM 配置（V2.0 新增）
+# ============================================================
+llm:
+  # 是否启用LLM功能（设为false则强制走Mock）
+  enabled: true
+  # 默认Provider：openai / deepseek / mock
+  default-provider: mock
+  # API调用超时（毫秒）
+  timeout-ms: 30000
+  providers:
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      base-url: https://api.openai.com/v1
+      model: gpt-4o
+      enabled: true
+    deepseek:
+      api-key: ${DEEPSEEK_API_KEY:}
+      base-url: https://api.deepseek.com/v1
+      model: deepseek-chat
+      enabled: true
+    mock:
+      enabled: true

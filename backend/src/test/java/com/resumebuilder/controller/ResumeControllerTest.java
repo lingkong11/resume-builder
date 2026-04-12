@@ -13,6 +13,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+/**
+ * ResumeController 集成测试（V2.0 更新）。
+ *
+ * @author Lion
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -75,10 +80,21 @@ class ResumeControllerTest {
             }
             """;
 
-    @BeforeEach
-    void setUp() throws Exception {
+    /** 所有测试前创建测试用户 */
+    @BeforeAll
+    static void initUser(@Autowired MockMvc mockMvc, @Autowired ObjectMapper objectMapper) throws Exception {
+        RegisterRequest register = new RegisterRequest();
+        register.setUsername("resumeuser");
+        register.setPassword("password123");
+        register.setEmail("resume@test.com");
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(register)))
+                .andExpect(status().isOk());
+
         LoginRequest login = new LoginRequest();
-        login.setUsername("testuser");
+        login.setUsername("resumeuser");
         login.setPassword("password123");
 
         var result = mockMvc.perform(post("/api/auth/login")
@@ -153,7 +169,7 @@ class ResumeControllerTest {
     @Test
     @Order(5)
     void testDeleteResume() throws Exception {
-        // 先创建一个新简历用于删除
+        // 创建一个新简历用于删除
         ResumeRequest request = new ResumeRequest();
         request.setTitle("待删除简历");
         request.setDataJson(RESUME_JSON);

@@ -16,6 +16,8 @@ public class ResumeResponse {
     private String dataJson;
     private String templateName;
     private String themeColor;
+    /** MinIO 对象路径，前端据此拼接预览/下载 URL */
+    private String originalFileUrl;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

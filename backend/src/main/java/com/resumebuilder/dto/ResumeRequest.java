@@ -15,4 +15,7 @@ public class ResumeRequest {
 
     private String templateName;
     private String themeColor;
+
+    /** MinIO 对象路径，由 /api/file/upload 接口上传后返回，再传给创建/更新简历接口 */
+    private String originalFileUrl;
 }

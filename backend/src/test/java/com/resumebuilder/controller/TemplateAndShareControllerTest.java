@@ -1,6 +1,7 @@
 package com.resumebuilder.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.resumebuilder.dto.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -9,11 +10,14 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.resumebuilder.dto.*;
-
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+/**
+ * 模板和分享控制器集成测试（V2.0 更新）。
+ *
+ * @author Lion
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -34,19 +38,31 @@ class TemplateAndShareControllerTest {
             {"basicInfo":{"name":"分享测试","position":"测试工程师"},"experiences":[],"projects":[],"education":[],"skills":[]}
             """;
 
-    @BeforeEach
-    void setUp() throws Exception {
+    /** 每个测试类前创建独立用户，避免跨类依赖 */
+    @BeforeAll
+    static void initUser(@Autowired MockMvc mockMvc, @Autowired ObjectMapper objectMapper) throws Exception {
+        RegisterRequest register = new RegisterRequest();
+        register.setUsername("shareuser");
+        register.setPassword("password123");
+        register.setEmail("share@test.com");
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(register)))
+                .andExpect(status().isOk());
+
         LoginRequest login = new LoginRequest();
-        login.setUsername("testuser");
+        login.setUsername("shareuser");
         login.setPassword("password123");
 
         var result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(login)))
                 .andReturn();
+
         token = objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
 
-        // 创建一份测试简历
+        // 创建测试简历
         ResumeRequest req = new ResumeRequest();
         req.setTitle("分享测试简历");
         req.setDataJson(MINIMAL_JSON);
@@ -59,9 +75,7 @@ class TemplateAndShareControllerTest {
                         .content(objectMapper.writeValueAsString(req)))
                 .andReturn();
 
-        if (resumeResult.getResponse().getStatus() == 200) {
-            resumeId = objectMapper.readTree(resumeResult.getResponse().getContentAsString()).get("id").asLong();
-        }
+        resumeId = objectMapper.readTree(resumeResult.getResponse().getContentAsString()).get("id").asLong();
     }
 
     @Test
@@ -93,8 +107,6 @@ class TemplateAndShareControllerTest {
     @Test
     @Order(4)
     void testCreateShare() throws Exception {
-        if (resumeId == null) return;
-
         mockMvc.perform(post("/api/resume/" + resumeId + "/share")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -109,8 +121,6 @@ class TemplateAndShareControllerTest {
     @Test
     @Order(5)
     void testViewSharedResume() throws Exception {
-        if (shareToken == null) return;
-
         mockMvc.perform(get("/api/share/" + shareToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("分享测试简历"));
@@ -126,7 +136,6 @@ class TemplateAndShareControllerTest {
     @Test
     @Order(7)
     void testCreateShareWithoutAuth() throws Exception {
-        if (resumeId == null) return;
         mockMvc.perform(post("/api/resume/" + resumeId + "/share"))
                 .andExpect(status().isUnauthorized());
     }

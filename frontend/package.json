@@ -1,7 +1,7 @@
 {
   "name": "resume-builder-frontend",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,7 +12,8 @@
     "vue": "^3.4.0",
     "vue-router": "^4.3.0",
     "pinia": "^2.1.7",
-    "axios": "^1.6.0"
+    "axios": "^1.6.0",
+    "pdfjs-dist": "^4.0.379"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.0.0",
